@@ -1,0 +1,7 @@
+tech,I_write_uA,t_write_ns,E_bit_pJ,bits_in_parallel,die_BW_GBps,dies_for_40GBps,endurance_low,C_min_GB_3yr,drive
+STT-MRAM,250.0,10.0,0.76,400,5.0,8,1e+12,0.0,"BL 0.33-0.49 V, WL 1.0 V"
+SOT-MRAM,47.3,10.0,0.046,2114,26.43,2,1e+12,0.0,"WBL 0.10 V, WL 1.0 V"
+PCM,200.2,150.0,26.4,499,0.42,97,1e+08,0.0494,RESET 1.12 V; SET window 1.00-1.10 V
+ReRAM,56.2,20.0,1.34,1779,11.12,4,1e+06,4.9406,"RESET needs WL 1.8 V, BL 1.55 V"
+FeRAM (HZO 1T1C),72.8,10.0,0.104,1373,17.17,3,1e+10,0.001,"write-1 needs WL 2.5 V, BL/PL 1.65-1.67 V"
+NAND (TLC die),,1e5-1e6,~1000,,0.194,207,1e+03,4940.6,~20 V program

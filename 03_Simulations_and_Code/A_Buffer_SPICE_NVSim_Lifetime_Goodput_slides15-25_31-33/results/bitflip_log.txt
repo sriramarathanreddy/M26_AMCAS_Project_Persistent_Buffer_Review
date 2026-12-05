@@ -1,0 +1,16 @@
+{'interval_steps': 1, 'tensor': 'bf16_weights', 'n': 2799, 'flip_frac': 0.0726, 'word_same': 0.4851, 'xor_zlib': 0.2747, 'raw_zlib': 0.784}
+{'interval_steps': 1, 'tensor': 'fp32_master', 'n': 2799, 'flip_frac': 0.2854, 'word_same': 0.0, 'xor_zlib': 0.7294, 'raw_zlib': 0.9283}
+{'interval_steps': 1, 'tensor': 'adam_m', 'n': 2799, 'flip_frac': 0.4231, 'word_same': 0.0, 'xor_zlib': 0.9493, 'raw_zlib': 0.9569}
+{'interval_steps': 1, 'tensor': 'adam_v', 'n': 2799, 'flip_frac': 0.3983, 'word_same': 0.0, 'xor_zlib': 0.9093, 'raw_zlib': 0.9348}
+{'interval_steps': 10, 'tensor': 'bf16_weights', 'n': 279, 'flip_frac': 0.1647, 'word_same': 0.0894, 'xor_zlib': 0.49, 'raw_zlib': 0.784}
+{'interval_steps': 10, 'tensor': 'fp32_master', 'n': 279, 'flip_frac': 0.3323, 'word_same': 0.0, 'xor_zlib': 0.8155, 'raw_zlib': 0.9283}
+{'interval_steps': 10, 'tensor': 'adam_m', 'n': 279, 'flip_frac': 0.4314, 'word_same': 0.0, 'xor_zlib': 0.9574, 'raw_zlib': 0.9569}
+{'interval_steps': 10, 'tensor': 'adam_v', 'n': 279, 'flip_frac': 0.4094, 'word_same': 0.0, 'xor_zlib': 0.9305, 'raw_zlib': 0.9348}
+{'interval_steps': 100, 'tensor': 'bf16_weights', 'n': 27, 'flip_frac': 0.2273, 'word_same': 0.0223, 'xor_zlib': 0.6256, 'raw_zlib': 0.784}
+{'interval_steps': 100, 'tensor': 'fp32_master', 'n': 27, 'flip_frac': 0.3636, 'word_same': 0.0, 'xor_zlib': 0.8632, 'raw_zlib': 0.9283}
+{'interval_steps': 100, 'tensor': 'adam_m', 'n': 27, 'flip_frac': 0.4325, 'word_same': 0.0, 'xor_zlib': 0.9574, 'raw_zlib': 0.9569}
+{'interval_steps': 100, 'tensor': 'adam_v', 'n': 27, 'flip_frac': 0.4124, 'word_same': 0.0, 'xor_zlib': 0.9346, 'raw_zlib': 0.9348}
+{'interval_steps': 1000, 'tensor': 'bf16_weights', 'n': 2, 'flip_frac': 0.2763, 'word_same': 0.0077, 'xor_zlib': 0.7137, 'raw_zlib': 0.784}
+{'interval_steps': 1000, 'tensor': 'fp32_master', 'n': 2, 'flip_frac': 0.3882, 'word_same': 0.0, 'xor_zlib': 0.897, 'raw_zlib': 0.9284}
+{'interval_steps': 1000, 'tensor': 'adam_m', 'n': 2, 'flip_frac': 0.4324, 'word_same': 0.0, 'xor_zlib': 0.9574, 'raw_zlib': 0.9569}
+{'interval_steps': 1000, 'tensor': 'adam_v', 'n': 2, 'flip_frac': 0.4124, 'word_same': 0.0, 'xor_zlib': 0.9347, 'raw_zlib': 0.9348}

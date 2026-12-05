@@ -1,0 +1,20 @@
+-MemCellType: MRAM
+-CellArea (F^2): 100.0
+-CellAspectRatio: 1.0
+-ResistanceOn (ohm): 19700
+-ResistanceOff (ohm): 50400
+-ReadMode: current
+-ReadVoltage (V): 0.2
+-MinSenseVoltage (mV): 25
+-ReadPower (uW): 7.08
+-ResetMode: current
+-ResetCurrent (uA): 700
+-ResetPulse (ns): 2
+-ResetEnergy (pJ): 0.89
+-SetMode: current
+-SetCurrent (uA): 700
+-SetPulse (ns): 2
+-SetEnergy (pJ): 0.89
+-AccessType: CMOS
+-VoltageDropAccessDevice (V): 0.15
+-AccessCMOSWidth (F): 4.0

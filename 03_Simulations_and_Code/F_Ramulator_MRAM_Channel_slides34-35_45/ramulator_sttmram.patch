@@ -1,0 +1,257 @@
+diff --git a/python/ramulator/dram/__init__.py b/python/ramulator/dram/__init__.py
+index 91f8771..85b90ac 100644
+--- a/python/ramulator/dram/__init__.py
++++ b/python/ramulator/dram/__init__.py
+@@ -18,5 +18,6 @@ from .hbm3 import HBM3
+ from .hbm4 import HBM4
+ from .lpddr5 import LPDDR5
+ from .lpddr6 import LPDDR6
++from .sttmram import STTMRAM
+ 
+-__all__ = ['DDR3', 'DDR4', 'DDR4_PUM', 'DDR4_VRR', 'DDR5', 'DDR5_VRR', 'GDDR6', 'GDDR7', 'HBM1', 'HBM2', 'HBM3', 'HBM4', 'LPDDR5', 'LPDDR6']
++__all__ = ['DDR3', 'DDR4', 'DDR4_PUM', 'DDR4_VRR', 'DDR5', 'DDR5_VRR', 'GDDR6', 'GDDR7', 'HBM1', 'HBM2', 'HBM3', 'HBM4', 'LPDDR5', 'LPDDR6', 'STTMRAM']
+diff --git a/python/ramulator/dram/sttmram.py b/python/ramulator/dram/sttmram.py
+new file mode 100644
+index 0000000..11c6543
+--- /dev/null
++++ b/python/ramulator/dram/sttmram.py
+@@ -0,0 +1,69 @@
++"""STT-MRAM with a DDR4 interface (course-project model, not a JEDEC standard).
++
++Derived from DDR4. Changes:
++  * nWR is reinterpreted as the array write-pulse occupancy (pulse + driver settling).
++  * WR_S: a second write command with a shorter pulse (nWRS), used for the
++    low-significance mantissa plane (significance-aware writes).
++  * Bank level: a bank's write drivers are busy for one pulse after each WR/WR_S.
++  * Rank level: write-current budget -> at most K array pulses in flight per chip
++    (rolling window of K writes; K set by STTMRAM.set_current_budget()).
++  * Non-volatile: run with the NoRefresh manager.
++"""
++import copy
++
++from ramulator.dram.ddr4 import DDR4
++from ramulator.dram.spec import TimingConstraint
++
++_WR = ["WR", "WRA"]
++
++
++def _derive(K):
++    cons = []
++    for tc in DDR4.timing_constraints:
++        tc = copy.deepcopy(tc)
++        pre_wr = any(c in _WR for c in tc.preceding)
++        if any(c in _WR for c in tc.following):
++            tc.following = tc.following + ["WR_S"]
++        if pre_wr and "nWR" in tc.latency:
++            cons.append(tc)  # long-pulse version (WR/WRA -> ...)
++            s = copy.deepcopy(tc)
++            s.preceding = ["WR_S"]
++            s.latency = tc.latency.replace("nWR", "nWRS")
++            cons.append(s)
++            continue
++        if pre_wr:
++            tc.preceding = tc.preceding + ["WR_S"]
++        cons.append(tc)
++    cons += [
++        # bank write drivers occupied for one pulse
++        TimingConstraint(level="Bank", preceding=["WR"], following=["WR", "WR_S"], latency="nWR"),
++        TimingConstraint(level="Bank", preceding=["WR_S"], following=["WR", "WR_S"], latency="nWRS"),
++    ]
++    if K is not None:
++        cons += [
++            # write-current budget: <= K pulses in flight per chip (rank-wide, lock-step chips)
++            TimingConstraint(level="Rank", preceding=["WR"], following=["WR", "WR_S"], latency="nWR", window=K),
++            TimingConstraint(level="Rank", preceding=["WR", "WR_S"], following=["WR", "WR_S"], latency="nWRS",
++                             window=K, shared_window=True),
++        ]
++    return cons
++
++
++class STTMRAM(DDR4):
++    name = "STTMRAM"
++    commands = DDR4.commands + ["WR_S"]
++    timing_params = DDR4.timing_params + ["nWRS"]
++    timing_constraints = _derive(6)
++
++    @classmethod
++    def set_current_budget(cls, K):
++        cls.timing_constraints = _derive(K)
++
++    @classmethod
++    def resolve_secondary_timings(cls, timing_dict, org_dict):
++        super().resolve_secondary_timings(timing_dict, org_dict)
++        timing_dict.setdefault("nWRS", timing_dict["nWR"])
++
++
++STTMRAM.org_presets = DDR4.org_presets
++STTMRAM.timing_presets = DDR4.timing_presets
+diff --git a/src/ramulator/controller/controller_base.cpp b/src/ramulator/controller/controller_base.cpp
+index 46f1087..278bb3c 100644
+--- a/src/ramulator/controller/controller_base.cpp
++++ b/src/ramulator/controller/controller_base.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include "ramulator/controller/controller_base.h"
+ 
+ #include <algorithm>
+@@ -139,6 +140,20 @@ bool ControllerBase::send(Request& req) {
+ 
+   req.final_command = m_device.m_spec->supported_requests[req.type_id];
+ 
++  // [AMCAS project] significance-aware writes: rows >= STT_SHORT_ROW_MIN hold the
++  // low-significance mantissa plane and are written with the short-pulse WR_S.
++  {
++    static const int s_short_row_min = [] {
++      const char* e = std::getenv("STT_SHORT_ROW_MIN");
++      return e ? std::atoi(e) : -1;
++    }();
++    if (s_short_row_min >= 0 && req.type_id == Request::Type::Write) {
++      static const int row_lvl = m_device.m_spec->get_level_id("Row");
++      static const int wr_s = m_device.m_spec->get_command_id("WR_S");
++      if (req.addr_vec[row_lvl] >= s_short_row_min) req.final_command = wr_s;
++    }
++  }
++
+   // Forward existing write requests to incoming read requests
+   if (req.type_id == Request::Type::Read) {
+     if (m_buffered_write_addrs.count(req.addr)) {
+diff --git a/src/ramulator/dram/CMakeLists.txt b/src/ramulator/dram/CMakeLists.txt
+index ce8046f..68efab5 100644
+--- a/src/ramulator/dram/CMakeLists.txt
++++ b/src/ramulator/dram/CMakeLists.txt
+@@ -31,6 +31,7 @@ target_sources(
+   impl/DDR4.cpp
+   impl/DDR4_PUM.cpp
+   impl/DDR4_VRR.cpp
++  impl/STTMRAM.cpp
+   impl/DDR5.cpp
+   impl/DDR5_VRR.cpp
+   impl/HBM1.cpp
+diff --git a/src/ramulator/dram/impl/STTMRAM.cpp b/src/ramulator/dram/impl/STTMRAM.cpp
+new file mode 100644
+index 0000000..9e2695b
+--- /dev/null
++++ b/src/ramulator/dram/impl/STTMRAM.cpp
+@@ -0,0 +1,108 @@
++/******************************************************************************
++ * AUTO-GENERATED FILE — DO NOT EDIT
++ *
++ * Generated by: python -m ramulator codegen
++ * Source:       python/ramulator/dram/sttmram.py
++ *
++ * Regenerate:   python -m ramulator codegen STTMRAM
++ ******************************************************************************/
++#include "ramulator/dram/commands/ACT.h"
++#include "ramulator/dram/commands/PREab.h"
++#include "ramulator/dram/commands/PREpb.h"
++#include "ramulator/dram/commands/RD.h"
++#include "ramulator/dram/commands/RDA.h"
++#include "ramulator/dram/commands/REFab.h"
++#include "ramulator/dram/commands/WR.h"
++#include "ramulator/dram/commands/WRA.h"
++#include "ramulator/dram/commands/WR_S.h"
++#include "ramulator/dram/commands/populate.h"
++#include "ramulator/dram/dram_spec.h"
++
++namespace Ramulator {
++
++class STTMRAM : public DRAMSpec {
++ public:
++  struct Level {
++    enum : int { Channel, Rank, BankGroup, Bank, Row, Column, COUNT };
++  };
++  struct Command {
++    enum : int { ACT, PREpb, PREab, RD, WR, RDA, WRA, REFab, WR_S, COUNT };
++  };
++  struct State {
++    enum : int { Opened, Closed, N_A, COUNT };
++  };
++  struct Timing {
++    enum : int {
++      rate,
++      nBL,
++      nCL,
++      nRCD,
++      nRP,
++      nRAS,
++      nRC,
++      nWR,
++      nRTP,
++      nCWL,
++      nCCDS,
++      nCCDL,
++      nRRDS,
++      nRRDL,
++      nWTRS,
++      nWTRL,
++      nFAW,
++      nRFC,
++      nREFI,
++      nCS,
++      tCK_ps,
++      nWRS,
++      COUNT
++    };
++  };
++
++  using CommandImpls =
++      std::tuple<Cmd::ACT<STTMRAM>, Cmd::PREpb<STTMRAM>, Cmd::PREab<STTMRAM>, Cmd::RD<STTMRAM>, Cmd::WR<STTMRAM>,
++                 Cmd::RDA<STTMRAM>, Cmd::WRA<STTMRAM>, Cmd::REFab<STTMRAM>, Cmd::WR_S<STTMRAM> >;
++
++  STTMRAM(const ConfigNode& config) {
++    // Counts
++    level_count = Level::COUNT;
++    command_count = Command::COUNT;
++    state_count = State::COUNT;
++    timing_count = Timing::COUNT;
++
++    // String name maps + reverse lookup vectors
++    set_names(levels, level_names, {"Channel", "Rank", "BankGroup", "Bank", "Row", "Column"});
++    set_names(commands, command_names, {"ACT", "PREpb", "PREab", "RD", "WR", "RDA", "WRA", "REFab", "WR_S"});
++    set_names(states, state_names, {"Opened", "Closed", "N_A"});
++    set_names(timings, timing_names,
++              {"rate",  "nBL",   "nCL",   "nRCD",  "nRP",   "nRAS", "nRC",  "nWR",   "nRTP", "nCWL",   "nCCDS",
++               "nCCDL", "nRRDS", "nRRDL", "nWTRS", "nWTRL", "nFAW", "nRFC", "nREFI", "nCS",  "tCK_ps", "nWRS"});
++
++    // Static spec data
++    internal_prefetch_size = 8;
++    init_states = {
++        State::N_A,     // Channel
++        State::N_A,     // Rank
++        State::N_A,     // BankGroup
++        State::Closed,  // Bank
++        State::Closed,  // Row
++        State::N_A,     // Column
++    };
++    supported_requests = {
++        Command::RD,  // Read -> RD
++        Command::WR,  // Write -> WR
++    };
++
++    // Runtime config (organization, timing values, timing constraints)
++    load_config(config);
++
++    // Command handlers (function pointers, metadata, bank targets)
++    populate_commands(CommandImpls{}, *this);
++  }
++};
++
++// Self-registration
++static bool _dram_sttmram =
++    DRAMSpec::register_standard("STTMRAM", [](const ConfigNode& config) { return std::make_unique<STTMRAM>(config); });
++
++}  // namespace Ramulator
+diff --git a/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp b/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
+index d8a341b..4290781 100644
+--- a/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
++++ b/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
+@@ -39,6 +39,9 @@ class ReadWriteTrace : public IFrontEnd, public Implementation {
+     const Trace& t = m_trace[m_curr_trace_idx];
+     Request req(t.addr_vec, t.is_write ? Request::Type::Write : Request::Type::Read);
+     req.size_bytes = m_memory_system->get_tx_bytes();
++    // [AMCAS project] give each trace line a unique flat address so the controller's
++    // write coalescing (keyed on req.addr) does not merge distinct lines (addr is -1 otherwise).
++    req.addr = static_cast<Addr_t>(m_curr_trace_idx) * req.size_bytes;
+     bool sent = m_memory_system->send(req);
+     if (sent) {
+       m_curr_trace_idx = (m_curr_trace_idx + 1) % m_trace_length;

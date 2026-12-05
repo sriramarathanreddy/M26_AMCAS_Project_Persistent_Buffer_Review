@@ -1,0 +1,4 @@
+config,node_TB_per_day,rated_TB_per_day,utilisation_pct
+"8 x 3.84 TB, 1 DWPD",4.512,30.72,14.687499999999998
+"8 x 3.84 TB, 3 DWPD",4.512,92.16,4.895833333333333
+"4 x 7.68 TB, 1 DWPD",4.512,30.72,14.687499999999998
